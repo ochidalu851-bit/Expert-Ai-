@@ -102,6 +102,15 @@ jobs:
           chmod +x scripts/prepare-qemu-engine.sh
           ./scripts/prepare-qemu-engine.sh
 
+      - name: Add QubeVM activity's AppCompat compile dependency
+        working-directory: GalaxyVirtual
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'add("qemuImplementation", project(":qube-android-lib"))' app/build.gradle.kts
+          sed -i '/add("qemuImplementation", project(":qube-android-lib"))/a\        add("qemuImplementation", "androidx.appcompat:appcompat:1.7.1")' app/build.gradle.kts
+          grep -n 'qemuImplementation' app/build.gradle.kts
+
       - name: Set up Gradle 9.6.0
         uses: gradle/actions/setup-gradle@v4
         with:
