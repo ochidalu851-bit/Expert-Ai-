@@ -1,0 +1,108 @@
+name: Build Galaxy Virtual Android 17 APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [galaxy-virtual-runtime]
+    paths:
+      - GalaxyVirtual-source-xz.b64.part*
+      - .github/workflows/build-galaxy-virtual.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: galaxy-virtual-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-apk:
+    name: Build ARM64 QEMU-enabled APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out the app source bundle
+        uses: actions/checkout@v4
+
+      - name: Extract Galaxy Virtual source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s GalaxyVirtual-source-xz.b64.part00
+          cat GalaxyVirtual-source-xz.b64.part* > GalaxyVirtual-source.tar.xz.b64
+          base64 --decode GalaxyVirtual-source.tar.xz.b64 > GalaxyVirtual-source.tar.xz
+          tar -xJf GalaxyVirtual-source.tar.xz
+          test -s GalaxyVirtual/app/build.gradle.kts
+          test -s GalaxyVirtual/scripts/prepare-qemu-engine.sh
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android SDK and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-37" \
+            "build-tools;37.0.0" \
+            "ndk;30.0.16248370"
+
+      - name: Check out pinned QubeVM 7.1.6 source
+        uses: actions/checkout@v4
+        with:
+          repository: rhn-1k/QubeVM
+          ref: 7.1.6
+          path: GalaxyVirtual/third_party/QubeVM
+
+      - name: Download and verify the official QubeVM ARM64 runtime
+        working-directory: GalaxyVirtual
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x scripts/prepare-qemu-engine.sh
+          ./scripts/prepare-qemu-engine.sh
+
+      - name: Set up Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+
+      - name: Run tests and build the QEMU-enabled release APK
+        working-directory: GalaxyVirtual
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --stacktrace \
+            :app:testQemuDebugUnitTest \
+            :app:assembleQemuRelease
+
+      - name: Verify the APK contains the ARM64 QEMU engine
+        working-directory: GalaxyVirtual
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/qemu/release/app-qemu-release.apk"
+          test -s "$APK"
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libqemu-system-aarch64.so'
+          unzip -l "$APK" | grep -q 'assets/QEMU_VERSION'
+          sha256sum "$APK" | tee "${APK}.sha256"
+          aapt dump badging "$APK" | grep -E "package: name='com.virtualstudio.galaxyvirtual'|sdkVersion:"
+
+      - name: Upload installable APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: GalaxyVirtual-Android17-QEMU-ARM64-APK
+          path: |
+            GalaxyVirtual/app/build/outputs/apk/qemu/release/app-qemu-release.apk
+            GalaxyVirtual/app/build/outputs/apk/qemu/release/app-qemu-release.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
