@@ -43,17 +43,15 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools'
 
       - name: Install pinned Android SDK and NDK
         shell: bash
         run: |
           set -euo pipefail
           sdkmanager \
-            "platforms;android-37" \
-            "build-tools;37.0.0" \
-            "ndk;30.0.16248370"
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;28.2.13676358"
 
       - name: Check out pinned QubeVM 7.1.6 source
         uses: actions/checkout@v4
@@ -61,6 +59,15 @@ jobs:
           repository: rhn-1k/QubeVM
           ref: 7.1.6
           path: GalaxyVirtual/third_party/QubeVM
+
+      - name: Adapt upstream QubeVM library to stable Android 16 SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          QUBE_GRADLE="GalaxyVirtual/third_party/QubeVM/qube-android-lib/build.gradle"
+          test -s "$QUBE_GRADLE"
+          sed -i 's/compileSdk = 37/compileSdk = 36/g; s/targetSdk = 37/targetSdk = 36/g' "$QUBE_GRADLE"
+          grep -E 'compileSdk|targetSdk' "$QUBE_GRADLE"
 
       - name: Download and verify the official QubeVM ARM64 runtime
         working-directory: GalaxyVirtual
