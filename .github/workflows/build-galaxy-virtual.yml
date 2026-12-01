@@ -69,6 +69,31 @@ jobs:
           sed -i 's/compileSdk = 37/compileSdk = 36/g; s/targetSdk = 37/targetSdk = 36/g' "$QUBE_GRADLE"
           grep -E 'compileSdk|targetSdk' "$QUBE_GRADLE"
 
+      - name: Resolve Galaxy Virtual and QubeVM manifest ownership
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > GalaxyVirtual/app/src/qemu/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:tools="http://schemas.android.com/tools">
+              <application
+                  android:name=".GalaxyVirtualApplication"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher"
+                  android:theme="@style/Theme.GalaxyVirtual"
+                  tools:replace="android:name,android:icon,android:roundIcon,android:theme">
+                  <activity
+                      android:name="com.qubevm.main.QubeEmuActivity"
+                      android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize"
+                      android:exported="false"
+                      android:label="Galaxy Virtual · VM Manager"
+                      android:launchMode="singleTop"
+                      android:theme="@style/AppTheme.NoActionBar" />
+              </application>
+          </manifest>
+          EOF
+          grep -n 'tools:replace' GalaxyVirtual/app/src/qemu/AndroidManifest.xml
+
       - name: Download and verify the official QubeVM ARM64 runtime
         working-directory: GalaxyVirtual
         shell: bash
